@@ -1,6 +1,8 @@
 // The provider kind on the server: the model provider contract, and its models.
 
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
@@ -16,6 +18,10 @@ import { cursorPlugin } from "../plugin.ts";
 import server from "../server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+// The tests must not depend on the keys of the machine they run on.
+process.env.PI_CODING_AGENT_DIR = join(tmpdir(), "cursor-no-such-folder");
+process.env.CURSOR_API_KEY = "test";
 
 async function provider(t: TestContext) {
 	const k = await kindServer({ name: cursorPlugin.name, root: ROOT, server }, CursorKind, context);
@@ -46,4 +52,16 @@ it("lists its models with their thinking levels", async (t) => {
 	assert.deepEqual(levels["grok-4.7"], ["low", "medium", "high", "xhigh"]);
 	assert.deepEqual(levels["grok-4.5"], ["low", "medium", "high"]);
 	assert.ok("composer-2.5" in levels && "grok-4.6" in levels);
+});
+
+it("asks for a key when there is none", async (t) => {
+	delete process.env.CURSOR_API_KEY;
+	t.after(() => {
+		process.env.CURSOR_API_KEY = "test";
+	});
+	const { k, thing, reader } = await provider(t);
+	const info = await k.holding(reader, k.pi, thing, (ref, ctx) =>
+		until(ref.info, () => true, within("the info", ctx)),
+	);
+	assert.equal(info.status, "signInAgain");
 });
