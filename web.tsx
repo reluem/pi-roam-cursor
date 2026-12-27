@@ -1,20 +1,32 @@
-// The provider kind on the page: its title and icon, its status line and its Settings part.
+// The provider kind on the page: its title and icon, its status line, and its Settings part: connecting with a Cursor
+// API key, then where the key comes from, the models and what they cost.
 
-import { Stack, Text } from "@earendil-works/elanor-react";
+import { Link, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
 import {
+	ActionRow,
+	ErrorLine,
+	KeyIcon,
 	NeurologyIcon,
 	RowList,
 	type ThingSettingsProps,
 	thingPage,
+	useAction,
 	useMessages,
+	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import { ModelsRow } from "@earendil-works/pi-roam/v1/web/providers";
-import { CursorKind } from "./contract.ts";
+import { useState } from "react";
+import { CursorKind, PROVIDER_NAME } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-const STATUS_READ = ["info"] as const;
-export const SETTINGS_READ = ["info", "models"] as const;
+const STATUS_READ = ["keyFrom"] as const;
+const SETTINGS_READ = ["info", "models", "keyFrom"] as const;
+
+const DASHBOARD = "https://cursor.com/dashboard";
+const KEY_TEXT = { stored: "keyStored", environment: "keyEnvironment", pi: "keyPi" } as const;
 
 export default defineFacet((_host, self) => {
 	thingPage(self, CursorKind, {
@@ -28,19 +40,75 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
 
-export function CursorStatus({ held }: ThingSettingsProps<typeof CursorKind, typeof STATUS_READ>) {
+function CursorStatus({ held }: ThingSettingsProps<typeof CursorKind, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
-	return <Text>{held.data.info.status === "signedIn" ? t("statusReady") : t("statusNoKey")}</Text>;
+	return <Text>{t(held.data.keyFrom === "none" ? "notConnected" : "connected")}</Text>;
 }
 
-export function CursorSettings({ held }: ThingSettingsProps<typeof CursorKind, typeof SETTINGS_READ>) {
+function CursorSettings({ held, readOnly }: ThingSettingsProps<typeof CursorKind, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
+	const { info, models, keyFrom } = held.data;
+	const signIn = readOnly ? undefined : held.can.manage?.signInAgain;
+	const remove = readOnly ? undefined : held.can.key?.removeKey;
+	const saving = useAction(held);
+	const removing = useAction(held);
+	// A key that was not taken spends its attempt: the form starts over, with the reason under it.
+	const [round, setRound] = useState(0);
+	const save = async (attempt: AttemptId) => {
+		if (signIn === undefined) return;
+		await saving.run((ctx) => signIn({ attempt }, ctx));
+		setRound((n) => n + 1);
+	};
+	const form = (label: string, press: "button" | "row") => (
+		<SignInForm
+			flow={flowOf(CursorKind)}
+			Icon={KeyIcon}
+			key={`${keyFrom}-${round}`}
+			label={label}
+			name={PROVIDER_NAME}
+			onDone={(attempt) => void save(attempt)}
+			press={press}
+		/>
+	);
+	if (keyFrom === "none")
+		return (
+			<Stack align="stretch" gap="small">
+				<Text>{t("connectLead")}</Text>
+				{signIn === undefined ? (
+					<Text>{t("askAdmin")}</Text>
+				) : (
+					<>
+						<Text>{t("stepCreate")}</Text>
+						<Link href={DASHBOARD} rel="noopener noreferrer" target="_blank">
+							{t("openDashboard")}
+						</Link>
+						<Text>{t("stepPaste")}</Text>
+						{form(t("connect"), "button")}
+						<ErrorLine text={saving.error} />
+					</>
+				)}
+				<Text>{t("costNote")}</Text>
+			</Stack>
+		);
 	return (
 		<Stack align="stretch" gap="small">
 			<RowList>
-				<ModelsRow models={held.data.models.rows} providerName={held.data.info.providerName} />
+				<ModelsRow models={models.rows} providerName={info.providerName} />
+				<ValueRow label={t("key")} value={t(KEY_TEXT[keyFrom])} />
 			</RowList>
-			<Text>{t("signInNote")}</Text>
+			{signIn === undefined ? null : form(t(keyFrom === "stored" ? "replaceKey" : "ownKey"), "row")}
+			<ErrorLine text={saving.error} />
+			{keyFrom !== "stored" || remove === undefined ? null : (
+				<RowList>
+					<ActionRow
+						danger
+						disabled={removing.pending}
+						label={t("removeKey")}
+						onChoose={() => void removing.run((ctx) => remove({}, ctx))}
+					/>
+				</RowList>
+			)}
+			<ErrorLine text={removing.error} />
 			<Text>{t("costNote")}</Text>
 		</Stack>
 	);

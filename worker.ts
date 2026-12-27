@@ -11,7 +11,7 @@ import { createProvider, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker
 import { HeldThings, type Holding, SessionSettings, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { Bridge } from "./client.ts";
-import { CursorKind, LOGIN_KEY, MODEL_BASE_URL, PROVIDER_NAME, PROVIDER_TYPE } from "./contract.ts";
+import { CursorKind, MODEL_BASE_URL, PROVIDER_NAME, PROVIDER_TYPE } from "./contract.ts";
 import { cursorPlugin } from "./plugin.ts";
 
 /** The kind's part gives the agent nothing: it only holds the provider thing. */
@@ -38,10 +38,8 @@ export default defineFacet((host, self) => {
 			id: PROVIDER_TYPE,
 			name: PROVIDER_NAME,
 			baseUrl: MODEL_BASE_URL,
-			// pi-ai needs a key to count the provider as signed in. The bridge reads the real one.
-			auth: {
-				apiKey: { name: "Cursor API key of this machine", resolve: async () => ({ auth: { apiKey: LOGIN_KEY } }) },
-			},
+			// Each request brings the key: the server gives it with the request's auth.
+			auth: { apiKey: { name: "Cursor API key", resolve: async () => undefined } },
 			models: [],
 			api: {
 				stream: (model, context, options) => bridge.value.stream(model, context, options),

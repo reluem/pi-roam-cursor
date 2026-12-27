@@ -54,14 +54,39 @@ it("lists its models with their thinking levels", async (t) => {
 	assert.ok("composer-2.5" in levels && "grok-4.6" in levels);
 });
 
-it("asks for a key when there is none", async (t) => {
+it("offers no models before there is a key, and says that it needs one", async (t) => {
 	delete process.env.CURSOR_API_KEY;
 	t.after(() => {
 		process.env.CURSOR_API_KEY = "test";
 	});
-	const { k, thing, reader } = await provider(t);
-	const info = await k.holding(reader, k.pi, thing, (ref, ctx) =>
-		until(ref.info, () => true, within("the info", ctx)),
+	const { k, thing, reader, agent } = await provider(t);
+	await k.holding(reader, k.pi, thing, async (ref, ctx) => {
+		const info = await until(ref.info, () => true, within("the info", ctx));
+		assert.equal(info.status, "signInAgain");
+		assert.equal(await until(ref.keyFrom, () => true, within("the key's source", ctx)), "none");
+		assert.deepEqual((await until(ref.models, () => true, within("the models", ctx))).rows, []);
+	});
+	await k.holding(agent, k.pi, thing, async (ref, ctx) =>
+		assert.rejects(ref.authorize!({}, ctx), { code: "reluem.cursor.no-key" }),
 	);
-	assert.equal(info.status, "signInAgain");
+});
+
+it("gives an agent the key of the environment, and only an admin its removal", async (t) => {
+	const { k, thing, reader, maker, agent } = await provider(t);
+	const { auth } = await k.holding(agent, k.pi, thing, (ref, ctx) => ref.authorize!({}, ctx));
+	assert.equal(auth.apiKey, "test");
+	for (const other of [reader, agent])
+		await k.holding(other, k.pi, thing, async (ref) => assert.equal(ref.removeKey, undefined));
+	await k.holding(maker, k.pi, thing, async (ref) => assert.notEqual(ref.removeKey, undefined));
+});
+
+it("keeps every recorded version of the kind as it was", () => {
+	// A Pi refuses a contract that changed under the same version. A change is one more `evolve`, and one more line here.
+	assert.deepEqual(
+		CursorKind.info.versions.map((v) => [v.contract.version, v.contract.fingerprint]),
+		[
+			[1, "59b1b5cf328042ac"],
+			[2, "2611a55b7427d632"],
+		],
+	);
 });

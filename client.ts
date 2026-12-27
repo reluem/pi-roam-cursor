@@ -44,6 +44,7 @@ export function cursorRequest(
 	const level = options?.reasoning;
 	const effort = level === undefined ? undefined : model.thinkingLevelMap?.[level];
 	return {
+		apiKey: options?.apiKey ?? "",
 		model: model.id,
 		params: cursorParams(model.id, effort ?? undefined),
 		systemPrompt: head === undefined ? "" : getSystemMessageText(head),

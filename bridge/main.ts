@@ -4,7 +4,6 @@
 // Argument: a private folder for the agents' state.
 
 import { rmSync } from "node:fs";
-import { cursorKey } from "../key.ts";
 import type { FromBridge, ToBridge } from "./protocol.ts";
 import { CursorProvider } from "./provider.ts";
 
@@ -16,7 +15,7 @@ if (dir === undefined || process.send === undefined) {
 // What a bridge that crashed left behind: one worker has one bridge.
 rmSync(dir, { recursive: true, force: true });
 
-const provider = new CursorProvider({ dir, key: () => cursorKey() });
+const provider = new CursorProvider({ dir });
 const requests = new Map<number, AbortController>();
 let ending = false;
 

@@ -9,7 +9,7 @@ import type { AgentOptions, SDKUserMessage, SendOptions } from "@cursor/sdk";
 import type { AssistantMessage } from "@earendil-works/pi-roam/v1/worker";
 import type { AnswerEvent, CursorRequest, TurnMessage } from "../bridge/protocol.ts";
 import { CursorProvider } from "../bridge/provider.ts";
-import { cursorKey } from "../key.ts";
+import { checkKey, machineKey } from "../key.ts";
 
 type Update = Parameters<NonNullable<SendOptions["onDelta"]>>[0]["update"];
 
@@ -64,7 +64,7 @@ function setup(t: TestContext, script: (turn: Turn, agent: number) => void | Pro
 			},
 		};
 	};
-	const provider = new CursorProvider({ dir, key: () => "key", create: create as never });
+	const provider = new CursorProvider({ dir, create: create as never });
 	t.after(async () => {
 		await provider.shutdown();
 		rmSync(dir, { recursive: true, force: true });
@@ -73,6 +73,7 @@ function setup(t: TestContext, script: (turn: Turn, agent: number) => void | Pro
 		const events: AnswerEvent[] = [];
 		await provider.request(
 			{
+				apiKey: "key",
 				model: "grok-4.7",
 				params: [],
 				systemPrompt: "Be brief.",
@@ -203,16 +204,36 @@ it("reports a failed run, and an abort cancels the run", async (t) => {
 	assert.deepEqual([agents[1]!.cancelled], [true]);
 });
 
-it("finds the key in the environment, then in the pi CLI's file", (t) => {
+it("starts a new agent for another key", async (t) => {
+	const { ask, agents } = setup(t, ({ end }) => end());
+	const { message } = await ask([user("Hi")]);
+	await ask([user("Hi"), message, user("More")], { apiKey: "other" });
+	assert.deepEqual(
+		agents.map(({ options }) => options.apiKey),
+		["key", "other"],
+	);
+	const none = await ask([user("Hi")], { apiKey: "" });
+	assert.match(none.message.errorMessage ?? "", /no API key/);
+});
+
+it("finds a key in the environment, then in the pi CLI's file", (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "cursor-key-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const env = { PI_CODING_AGENT_DIR: dir };
-	assert.equal(cursorKey(env), undefined);
+	assert.equal(machineKey(env), undefined);
 	const write = (key: string) =>
 		writeFileSync(join(dir, "auth.json"), JSON.stringify({ cursor: { type: "api_key", key } }));
-	write("from-pi");
-	assert.equal(cursorKey(env), "from-pi");
-	assert.equal(cursorKey({ ...env, CURSOR_API_KEY: "from-env" }), "from-env");
+	write("a");
+	assert.deepEqual(machineKey(env), { key: "a", from: "pi" });
+	assert.deepEqual(machineKey({ ...env, CURSOR_API_KEY: "b" }), { key: "b", from: "environment" });
 	write("!pass cursor");
-	assert.equal(cursorKey(env), undefined, "a command is not a key");
+	assert.equal(machineKey(env), undefined, "a command is not a key");
+});
+
+it("tells a refused key from a Cursor that can't be reached", async () => {
+	const answer = (status: number) => (async () => new Response(null, { status })) as typeof fetch;
+	assert.equal(await checkKey("k", undefined, answer(200)), "accepted");
+	assert.equal(await checkKey("k", undefined, answer(401)), "rejected");
+	assert.equal(await checkKey("k", undefined, answer(503)), "unreachable");
+	assert.equal(await checkKey("two\nlines", undefined, answer(200)), "rejected");
 });

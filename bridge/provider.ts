@@ -39,6 +39,7 @@ type SessionEvent =
 /** One Cursor agent with one conversation. */
 interface Session {
 	readonly agent: SDKAgent;
+	readonly apiKey: string;
 	readonly dir: string;
 	readonly events: AsyncQueue<SessionEvent>;
 	run: Run | undefined;
@@ -65,7 +66,6 @@ const callId = (id: string) => id.split("\n")[0]!;
 export interface ProviderOptions {
 	/** A private folder for the agents' state. */
 	readonly dir: string;
-	readonly key: () => string | undefined;
 	/** The tests give a scripted agent. */
 	readonly create?: typeof Agent.create;
 }
@@ -88,7 +88,7 @@ export class CursorProvider {
 		try {
 			const chain = chainOf(request);
 			const setup = setupOf(request);
-			session = this.#find(request.messages, chain, setup);
+			session = this.#find(request, chain, setup);
 			let sent = 0;
 			if (session !== undefined) {
 				session.busy = true;
@@ -126,9 +126,10 @@ export class CursorProvider {
 	}
 
 	/** The idle agent that has a strict prefix of the conversation and can take the rest. */
-	#find(messages: readonly TurnMessage[], chain: readonly string[], setup: string): Session | undefined {
+	#find({ apiKey, messages }: CursorRequest, chain: readonly string[], setup: string): Session | undefined {
 		for (const s of this.#sessions) {
-			if (s.busy || s.count >= messages.length || chain[s.count] !== s.chain) continue;
+			// An agent keeps the key it started with.
+			if (s.busy || s.apiKey !== apiKey || s.count >= messages.length || chain[s.count] !== s.chain) continue;
 			const tail = messages.slice(s.count);
 			if (s.awaiting.size === 0) {
 				if (tail.every((m) => m.role === "user" || m.role === "system")) return s;
@@ -144,11 +145,8 @@ export class CursorProvider {
 	}
 
 	async #create(request: CursorRequest, setup: string): Promise<Session> {
-		const apiKey = this.#options.key();
-		if (apiKey === undefined)
-			throw new Error(
-				"Cursor: no API key. Run `pi` in a terminal on this machine, then /login and choose Cursor, or set CURSOR_API_KEY.",
-			);
+		const { apiKey } = request;
+		if (apiKey === "") throw new Error("Cursor: no API key. Enter one in the settings of the Cursor provider.");
 		const dir = join(this.#options.dir, `${process.pid}-${++this.#made}`);
 		const agent = await (this.#options.create ?? Agent.create)({
 			apiKey,
@@ -160,6 +158,7 @@ export class CursorProvider {
 		});
 		const session: Session = {
 			agent,
+			apiKey,
 			dir,
 			events: new AsyncQueue(),
 			run: undefined,

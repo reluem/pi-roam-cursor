@@ -21,6 +21,8 @@ export type TurnMessage = UserMessage | AssistantMessage | ToolResultMessage | P
 
 /** One model request, as the worker sends it. */
 export interface CursorRequest {
+	/** The Cursor API key of this request; empty: there is none. */
+	readonly apiKey: string;
 	readonly model: string;
 	readonly params: { id: string; value: string }[];
 	readonly systemPrompt: string;

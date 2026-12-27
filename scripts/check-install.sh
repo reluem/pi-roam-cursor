@@ -8,8 +8,8 @@ git archive HEAD | tar -x -C "$dir"
 (cd "$dir" && npm install --omit=dev --legacy-peer-deps --ignore-scripts --no-audit --no-fund)
 cat > "$dir/start.mjs" <<'JS'
 import { fork } from "node:child_process";
-const bridge = fork("./bridge/main.ts", ["./state"], { env: { ...process.env, CURSOR_API_KEY: "" , PI_CODING_AGENT_DIR: "/nowhere" } });
-const request = { model: "grok-4.7", params: [], systemPrompt: "", tools: [], messages: [{ role: "user", content: "Hi", timestamp: 1 }], folder: "." };
+const bridge = fork("./bridge/main.ts", ["./state"]);
+const request = { apiKey: "", model: "grok-4.7", params: [], systemPrompt: "", tools: [], messages: [{ role: "user", content: "Hi", timestamp: 1 }], folder: "." };
 const timer = setTimeout(() => { console.error("the bridge did not answer"); process.exit(1); }, 30_000);
 bridge.on("exit", (code) => { console.error(`the bridge stopped (${code})`); process.exit(1); });
 bridge.on("message", ({ event }) => {

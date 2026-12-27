@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-cursor",
-	"version": "0.1.0",
-	"description": "Grok and Composer models on your Cursor account, through the Cursor SDK and your Cursor API key.",
+	"version": "0.2.0",
+	"description": "Grok and Composer models of your Cursor account: paste a Cursor API key and pick a model.",
 	"keywords": [
 		"pi-roam",
 		"pi-roam-plugin",

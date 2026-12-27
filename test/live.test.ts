@@ -8,6 +8,7 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { AssistantMessage, TranscriptContext } from "@earendil-works/pi-roam/v1/worker";
 import { Bridge } from "../client.ts";
+import { machineKey } from "../key.ts";
 import { MODELS } from "../models.ts";
 
 const TEMPERATURES: Record<string, number> = { Paris: 13.7, Rome: 18.4, Oslo: -6.2 };
@@ -46,6 +47,7 @@ it("answers, calls tools, goes on, rebuilds, sees images and aborts", { skip, ti
 		if (what !== undefined) messages.push({ role: "user", content: what, timestamp: Date.now() });
 		const from = Date.now();
 		const stream = bridge.stream(model, { messages } as unknown as TranscriptContext, {
+			apiKey: machineKey()?.key ?? "",
 			reasoning: "low",
 			...(signal ? { signal } : {}),
 		});
