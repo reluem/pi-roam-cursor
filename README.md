@@ -70,6 +70,7 @@ Use the Node.js version in `package.json`.
 npm install --ignore-scripts
 npm run check      # types, Biome, pi-roam plugin check
 npm test           # no account needed
+npm run check:install  # installs the last commit as Pi Roam does, and starts it
 npm run test:live  # real requests on your Cursor account: about ten small Grok calls
 ```
 
