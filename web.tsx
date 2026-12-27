@@ -10,6 +10,7 @@ import {
 	KeyIcon,
 	NeurologyIcon,
 	RowList,
+	SwitchRow,
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
@@ -17,13 +18,13 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
-import { ModelsRow } from "@earendil-works/pi-roam/v1/web/providers";
+import { ModelsRefreshedRow, ModelsRow } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
 import { CursorKind, PROVIDER_NAME } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 const STATUS_READ = ["keyFrom"] as const;
-const SETTINGS_READ = ["info", "models", "keyFrom"] as const;
+const SETTINGS_READ = ["info", "models", "keyFrom", "allModels", "modelsRefreshedAt"] as const;
 
 const DASHBOARD = "https://cursor.com/dashboard";
 const KEY_TEXT = { stored: "keyStored", environment: "keyEnvironment", pi: "keyPi" } as const;
@@ -47,11 +48,15 @@ function CursorStatus({ held }: ThingSettingsProps<typeof CursorKind, typeof STA
 
 function CursorSettings({ held, readOnly }: ThingSettingsProps<typeof CursorKind, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
-	const { info, models, keyFrom } = held.data;
+	const { info, models, keyFrom, allModels, modelsRefreshedAt } = held.data;
+	const choose = readOnly ? undefined : held.can.choose?.setAllModels;
+	const refresh = readOnly ? undefined : held.can.manage?.refreshModels;
 	const signIn = readOnly ? undefined : held.can.manage?.signInAgain;
 	const remove = readOnly ? undefined : held.can.key?.removeKey;
 	const saving = useAction(held);
 	const removing = useAction(held);
+	const choosing = useAction(held);
+	const refreshing = useAction(held);
 	// A key that was not taken spends its attempt: the form starts over, with the reason under it.
 	const [round, setRound] = useState(0);
 	const save = async (attempt: AttemptId) => {
@@ -94,8 +99,24 @@ function CursorSettings({ held, readOnly }: ThingSettingsProps<typeof CursorKind
 		<Stack align="stretch" gap="small">
 			<RowList>
 				<ModelsRow models={models.rows} providerName={info.providerName} />
+				<SwitchRow
+					checked={allModels}
+					description={t("allModelsHint")}
+					disabled={choosing.pending}
+					label={t("allModels")}
+					onChange={choose === undefined ? undefined : (on) => void choosing.run((ctx) => choose({ on }, ctx))}
+				/>
+				<ModelsRefreshedRow
+					refresh={
+						refresh === undefined
+							? undefined
+							: { run: () => void refreshing.run((ctx) => refresh({}, ctx)), pending: refreshing.pending }
+					}
+					refreshedAt={modelsRefreshedAt}
+				/>
 				<ValueRow label={t("key")} value={t(KEY_TEXT[keyFrom])} />
 			</RowList>
+			<ErrorLine text={choosing.error ?? refreshing.error} />
 			{signIn === undefined ? null : form(t(keyFrom === "stored" ? "replaceKey" : "ownKey"), "row")}
 			<ErrorLine text={saving.error} />
 			{keyFrom !== "stored" || remove === undefined ? null : (

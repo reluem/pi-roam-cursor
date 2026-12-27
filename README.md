@@ -1,7 +1,7 @@
 # Cursor
 
-Use **Grok** and **Composer** from your Cursor account in [Pi Roam](https://pi.dev). Install the plugin, paste a Cursor API
-key, pick a model.
+Use the models of your Cursor account in [Pi Roam](https://pi.dev): **Grok**, **Composer**, Claude, GPT, Gemini and more.
+Install the plugin, paste a Cursor API key, pick a model.
 
 <img src="https://raw.githubusercontent.com/reluem/pi-roam-cursor/main/docs/connect.jpg" alt="The settings of the Cursor provider: create an API key in the Cursor dashboard, then paste it." width="420">
 
@@ -10,8 +10,10 @@ key, pick a model.
 1. **Install.** On the Plugins page of your Pi, choose **Add plugin** and enter:
 
    ```text
-   https://github.com/reluem/pi-roam-cursor
+   npm:pi-roam-cursor
    ```
+
+   Or in a terminal: `pi-roam plugin install npm:pi-roam-cursor`.
 
 2. **Create a key.** In the [Cursor dashboard](https://cursor.com/dashboard), under **API Keys**, create a user key.
 3. **Connect.** In your Pi, open the settings of **Global**, choose **Cursor**, then **Enter API key**, and paste it. Pi
@@ -22,12 +24,10 @@ You need Pi Roam 1.12 or newer, and Node.js with npm on the machine that runs yo
 
 ## Models
 
-| Model | Thinking levels | Context |
-| --- | --- | --- |
-| Grok 4.7 | low, medium, high, xhigh | 256k |
-| Grok 4.6 | low, medium, high, xhigh | 256k |
-| Grok 4.5 | low, medium, high | 256k |
-| Composer 2.5 | none to choose | 200k |
+The plugin offers what Cursor lists for your account, about 60 models at the time of writing, each with its own thinking
+levels. The list is read again every 4 hours; **Refresh models** in the provider's settings reads it at once.
+
+Too many? Turn off **All models** in the settings of the provider: only Grok and Composer stay.
 
 They work with Pi's own tools, subagents, images and compaction. Cursor's own shell, file, web and subagent tools are
 off: what an agent may do stays decided in your Pi.
@@ -35,7 +35,8 @@ off: what an agent may do stays decided in your Pi.
 ## Questions
 
 **What does it cost?** Cursor bills the usage to your account; see it in the Cursor dashboard. Pi shows a cost of 0,
-because the plugin does not know your prices. The fast tier and Max mode are never used.
+because the plugin does not know your prices. Models differ a lot in price. The fast tier and Max mode are never used,
+so a model with two context sizes runs with the smaller one (mostly 272k or 300k tokens).
 
 **Who can use my key?** Everyone whose sessions in your Pi may use the provider, on your Cursor account. Only an admin
 of the provider can replace or remove the key, and nobody can read it back from the page.
@@ -47,6 +48,11 @@ conversation runs, the Cursor SDK keeps its state in a private folder on your ma
 team admin keys do not work.
 
 **No Cursor models in the picker?** There is no key yet: the models show up once you are connected.
+
+**A listed model fails?** Cursor also lists some older models that their maker no longer serves well. Choose a newer one.
+
+**Which model does a new session use?** The one under **Session defaults**. While none is set, Pi takes the first by name
+of the nearest provider: Cursor's **Auto**, which picks a model for you.
 
 **Can I set the key without the page?** Yes. Without a key from the settings, the plugin uses `CURSOR_API_KEY` from the
 environment of the Pi Roam server, then the Cursor key of the pi CLI, if you use Cursor there.
@@ -63,7 +69,8 @@ environment of the Pi Roam server, then the Cursor key of the pi CLI, if you use
 
 The session's worker starts a bridge process (`bridge/main.ts`) that runs the Cursor SDK. Pi Roam's tools are custom tools
 of a local Cursor agent: when the model calls one, the answer to Pi Roam ends with the call and the Cursor run waits
-until Pi Roam's next request brings the result. To offer another model of Cursor's, add it to `models.ts`.
+until Pi Roam's next request brings the result. `models.ts` turns Cursor's model list into
+Pi's models.
 
 ```sh
 npm install --ignore-scripts

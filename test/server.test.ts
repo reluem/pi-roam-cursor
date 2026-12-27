@@ -1,6 +1,7 @@
 // The provider kind on the server: the model provider contract, and its models.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
@@ -22,6 +23,10 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 // The tests must not depend on the keys of the machine they run on.
 process.env.PI_CODING_AGENT_DIR = join(tmpdir(), "cursor-no-such-folder");
 process.env.CURSOR_API_KEY = "test";
+// Cursor's list as it was on 2026-12-27, instead of the network.
+const LIST = readFileSync(new URL("./fixtures/models.json", import.meta.url), "utf8");
+globalThis.fetch = async (url) =>
+	String(url) === "https://api.cursor.com/v1/models" ? new Response(LIST) : Promise.reject(new Error(`no ${url}`));
 
 async function provider(t: TestContext) {
 	const k = await kindServer({ name: cursorPlugin.name, root: ROOT, server }, CursorKind, context);
@@ -52,6 +57,23 @@ it("lists its models with their thinking levels", async (t) => {
 	assert.deepEqual(levels["grok-4.7"], ["low", "medium", "high", "xhigh"]);
 	assert.deepEqual(levels["grok-4.5"], ["low", "medium", "high"]);
 	assert.ok("composer-2.5" in levels && "grok-4.6" in levels);
+});
+
+it("offers every model of the account, or Grok and Composer only", async (t) => {
+	const { k, thing, reader, maker } = await provider(t);
+	await k.holding(reader, k.pi, thing, async (ref) => assert.equal(ref.setAllModels, undefined));
+	await k.holding(maker, k.pi, thing, async (ref, ctx) => {
+		await ref.refreshModels!({}, ctx);
+		assert.equal(await until(ref.allModels, () => true, within("the switch", ctx)), true, "on by default");
+		const all = await until(ref.models, ({ rows }) => rows.length > 50, within("every model", ctx));
+		assert.equal(all.rows[0]?.name, "Auto", "what a Pi without a default starts on");
+		await ref.setAllModels!({ on: false }, ctx);
+		const core = await until(ref.models, ({ rows }) => rows.length < 50, within("the core", ctx));
+		assert.deepEqual(
+			core.rows.map(({ name }) => name),
+			["Composer 2.5", "Grok 4.5", "Grok 4.6", "Grok 4.7"],
+		);
+	});
 });
 
 it("offers no models before there is a key, and says that it needs one", async (t) => {
@@ -87,6 +109,7 @@ it("keeps every recorded version of the kind as it was", () => {
 		[
 			[1, "59b1b5cf328042ac"],
 			[2, "2611a55b7427d632"],
+			[3, "843a5c3a7b4a19a9"],
 		],
 	);
 });

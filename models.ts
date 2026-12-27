@@ -1,54 +1,158 @@
-// The models of the provider. A new Cursor model is one more entry here, with its settings in `cursorParams`.
+// The models of the provider: Cursor's own list of the account's models, turned into Pi's. Cursor names every
+// combination of settings a model takes (its variants). Each thinking level gets one of them, chosen for the lowest
+// price: never the fast tier or Max mode, so the smaller context window where there is a choice.
 
 import type { Api, Model } from "@earendil-works/pi-roam/v1";
 import { API, MODEL_BASE_URL, PROVIDER_TYPE } from "./contract.ts";
 
-const base = {
-	api: API,
-	provider: PROVIDER_TYPE,
-	baseUrl: MODEL_BASE_URL,
-	input: ["text", "image"] as ("text" | "image")[],
-	// Cursor bills the account: the prices are not known here.
-	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-	maxTokens: 32_000,
+/** One setting of a model as the Cursor SDK takes it. */
+export type Param = { readonly id: string; readonly value: string };
+
+type ThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+type Level = "off" | ThinkingLevel;
+
+/** The settings of a model by thinking level, and those for a request that names none. */
+export type LevelParams = { readonly [L in Level | "default"]?: readonly Param[] };
+
+/** A model of Cursor's list (`GET /v1/models`): the parts read here. */
+export type CursorModel = {
+	readonly id: string;
+	readonly displayName: string;
+	readonly variants: readonly {
+		readonly params: readonly Param[];
+		readonly isDefault?: boolean;
+		readonly isMaxMode?: boolean;
+	}[];
 };
 
-/** Grok always thinks: it has no "off". */
-const LEVELS = { off: null, minimal: null, low: "low", medium: "medium", high: "high" };
+const LEVELS: readonly ThinkingLevel[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
 
-export const MODELS: readonly Model<Api>[] = [
-	{
-		...base,
-		id: "grok-4.7",
-		name: "Grok 4.7",
-		reasoning: true,
-		thinkingLevelMap: { ...LEVELS, xhigh: "xhigh" },
-		contextWindow: 256_000,
-	},
-	{
-		...base,
-		id: "grok-4.6",
-		name: "Grok 4.6",
-		reasoning: true,
-		thinkingLevelMap: { ...LEVELS, xhigh: "xhigh" },
-		contextWindow: 256_000,
-	},
-	{
-		...base,
-		id: "grok-4.5",
-		name: "Grok 4.5",
-		reasoning: true,
-		thinkingLevelMap: LEVELS,
-		contextWindow: 256_000,
-	},
-	{ ...base, id: "composer-2.5", name: "Composer 2.5", reasoning: false, contextWindow: 200_000 },
-];
+/** What Cursor calls the thinking effort, by model. */
+const EFFORT = new Set(["reasoning_effort", "effort", "reasoning"]);
 
-/** Cursor's settings for model `id` at `effort`: never the fast tier or Max mode, which cost more. */
-export function cursorParams(id: string, effort: string | undefined): { id: string; value: string }[] {
-	const fast = { id: "fast", value: "false" };
-	const level = effort ?? "medium";
-	if (id === "grok-4.7") return [{ id: "context", value: "256k" }, { id: "reasoning_effort", value: level }, fast];
-	if (id.startsWith("grok-")) return [{ id: "effort", value: level }, fast];
-	return [fast];
+const settingOf = (params: readonly Param[], id: string) => params.find((p) => p.id === id)?.value;
+const effortOf = (params: readonly Param[]) => params.find((p) => EFFORT.has(p.id))?.value;
+
+/** Pi's level for Cursor's effort `value`; none for one that Pi does not know. */
+function levelOf(value: string | undefined): Level | undefined {
+	if (value === "none") return "off";
+	if (value === "extra-high") return "xhigh";
+	return LEVELS.find((level) => level === value);
 }
+
+/** The tokens of a context setting ("256k", "1m"). */
+function tokensOf(value: string | undefined): number | undefined {
+	const match = /^(\d+(?:\.\d+)?)([km])$/i.exec(value ?? "");
+	return match === null ? undefined : Number(match[1]) * (match[2]!.toLowerCase() === "m" ? 1_000_000 : 1_000);
+}
+
+/** The context window of a model whose settings name none: careful, so Pi compacts before Cursor would. */
+function windowOf(id: string): number {
+	return id.startsWith("gpt-") ? 272_000 : id.startsWith("grok-") ? 256_000 : 200_000;
+}
+
+/**
+ * The name Pi shows. Without a default of its own, a Pi starts new sessions on the first model by name: that is to be
+ * Cursor's "Auto", so "Amazon Ergo" goes by "Ergo (Amazon)".
+ */
+const nameOf = (name: string) => name.replace(/^Amazon (.+)$/, "$1 (Amazon)");
+
+/** Those of `items` that pass `test`, or all when none does. */
+function prefer<T>(items: readonly T[], test: (item: T) => boolean): readonly T[] {
+	const kept = items.filter(test);
+	return kept.length > 0 ? kept : items;
+}
+
+/** Cursor's model `model` as Pi's, its settings by level in `compat`. */
+export function piModel(model: CursorModel): Model<Api> {
+	let variants = prefer(model.variants, (v) => v.isMaxMode !== true);
+	variants = prefer(variants, ({ params }) => settingOf(params, "fast") !== "true");
+	const sizes = variants.flatMap(({ params }) => tokensOf(settingOf(params, "context")) ?? []);
+	const size = sizes.length > 0 ? Math.min(...sizes) : undefined;
+	if (size !== undefined) variants = variants.filter(({ params }) => tokensOf(settingOf(params, "context")) === size);
+
+	const levels: { [L in Level | "default"]?: readonly Param[] } = {};
+	for (const { params } of variants) {
+		const thinks = settingOf(params, "thinking");
+		const effort = levelOf(effortOf(params));
+		if (thinks === "false") {
+			// Without thinking the effort only shapes the answer's length: the middle one.
+			if (levels.off === undefined || effort === "medium") levels.off = params;
+		} else if (effort !== undefined) levels[effort] ??= params;
+		// Thinking on and off, with no effort to choose.
+		else if (thinks === "true") levels.high ??= params;
+	}
+	const reasoning = LEVELS.some((level) => levels[level] !== undefined);
+	const standard = variants.find((v) => v.isDefault)?.params ?? variants[0]?.params ?? [];
+	const params: LevelParams = { ...levels, default: levels.off ?? levels.medium ?? standard };
+	return {
+		id: model.id,
+		name: nameOf(model.displayName),
+		api: API,
+		provider: PROVIDER_TYPE,
+		baseUrl: MODEL_BASE_URL,
+		// Cursor describes an image to a model that can't see.
+		input: ["text", "image"],
+		// Cursor bills the account: the prices are not known here.
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		maxTokens: 32_000,
+		contextWindow: size ?? windowOf(model.id),
+		reasoning,
+		...(reasoning
+			? {
+					thinkingLevelMap: Object.fromEntries(
+						(["off", ...LEVELS] as const).map((level) => [level, levels[level] === undefined ? null : level]),
+					),
+				}
+			: {}),
+		compat: { cursor: params },
+	} as Model<Api>;
+}
+
+/** The settings of a request to `model` at thinking level `level`. */
+export function cursorParams(model: Model<Api>, level: ThinkingLevel | undefined): Param[] {
+	const params = (model.compat as { readonly cursor?: LevelParams } | undefined)?.cursor;
+	return [...(params?.[level ?? "off"] ?? params?.default ?? [])];
+}
+
+/** Whether a model stays when "All models" is off: Grok and Cursor's own Composer. */
+export const isCore = (id: string) => /^(grok|composer)-/.test(id);
+
+/** The usable models of Cursor's answer (a trust boundary), each id once; none when it is no list of models. */
+export function modelsOf(body: unknown): Model<Api>[] {
+	const items = (body as { readonly items?: unknown } | null)?.items;
+	if (!Array.isArray(items)) return [];
+	const byId = new Map<string, Model<Api>>();
+	for (const item of items as Partial<CursorModel>[]) {
+		if (typeof item?.id !== "string" || item.id === "") continue;
+		const variants = (Array.isArray(item.variants) ? item.variants : []).filter(
+			(v) =>
+				Array.isArray(v?.params) &&
+				v.params.every((p: Partial<Param> | null) => typeof p?.id === "string" && typeof p.value === "string"),
+		);
+		const displayName = typeof item.displayName === "string" && item.displayName ? item.displayName : item.id;
+		byId.set(item.id, piModel({ id: item.id, displayName, variants }));
+	}
+	return [...byId.values()];
+}
+
+const efforts = (id: string, values: readonly string[], more: readonly Param[] = []) =>
+	values.map((value) => ({ params: [...more, { id, value }, { id: "fast", value: "false" }] }));
+
+/** The models until Cursor's list was read for the first time. */
+export const SHIPPED: readonly Model<Api>[] = (
+	[
+		{
+			id: "grok-4.7",
+			displayName: "Grok 4.7",
+			variants: efforts("reasoning_effort", ["low", "medium", "high", "xhigh"], [{ id: "context", value: "256k" }]),
+		},
+		{ id: "grok-4.6", displayName: "Grok 4.6", variants: efforts("effort", ["low", "medium", "high", "xhigh"]) },
+		{ id: "grok-4.5", displayName: "Grok 4.5", variants: efforts("effort", ["low", "medium", "high"]) },
+		{
+			id: "composer-2.5",
+			displayName: "Composer 2.5",
+			variants: [{ params: [{ id: "fast", value: "false" }] }],
+		},
+	] satisfies CursorModel[]
+).map(piModel);

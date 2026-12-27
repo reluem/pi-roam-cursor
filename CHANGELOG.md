@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Every model of your Cursor account: Claude, GPT, Gemini, Kimi, GLM and more, beside Grok and Composer. Turn off **All
+  models** in the provider's settings to keep Grok and Composer only.
+- The models come from Cursor's own list, read again every 4 hours and with **Refresh models**: a new model shows up
+  without an update of the plugin.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

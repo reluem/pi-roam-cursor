@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-cursor",
-	"version": "0.2.0",
-	"description": "Grok and Composer models of your Cursor account: paste a Cursor API key and pick a model.",
+	"version": "0.3.0",
+	"description": "The models of your Cursor account in Pi Roam: Grok, Composer, Claude, GPT, Gemini and more. Paste a Cursor API key and pick one.",
 	"keywords": [
 		"pi-roam",
 		"pi-roam-plugin",

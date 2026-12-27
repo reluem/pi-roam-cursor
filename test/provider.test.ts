@@ -9,7 +9,7 @@ import type { AgentOptions, SDKUserMessage, SendOptions } from "@cursor/sdk";
 import type { AssistantMessage } from "@earendil-works/pi-roam/v1/worker";
 import type { AnswerEvent, CursorRequest, TurnMessage } from "../bridge/protocol.ts";
 import { CursorProvider } from "../bridge/provider.ts";
-import { checkKey, machineKey } from "../key.ts";
+import { listModels, machineKey } from "../key.ts";
 
 type Update = Parameters<NonNullable<SendOptions["onDelta"]>>[0]["update"];
 
@@ -231,9 +231,9 @@ it("finds a key in the environment, then in the pi CLI's file", (t) => {
 });
 
 it("tells a refused key from a Cursor that can't be reached", async () => {
-	const answer = (status: number) => (async () => new Response(null, { status })) as typeof fetch;
-	assert.equal(await checkKey("k", undefined, answer(200)), "accepted");
-	assert.equal(await checkKey("k", undefined, answer(401)), "rejected");
-	assert.equal(await checkKey("k", undefined, answer(503)), "unreachable");
-	assert.equal(await checkKey("two\nlines", undefined, answer(200)), "rejected");
+	const answer = (status: number) => (async () => Response.json({ items: [] }, { status })) as typeof fetch;
+	assert.deepEqual(await listModels("k", undefined, answer(200)), { kind: "listed", body: { items: [] } });
+	assert.equal((await listModels("k", undefined, answer(401))).kind, "rejected");
+	assert.equal((await listModels("k", undefined, answer(503))).kind, "unreachable");
+	assert.equal((await listModels("two\nlines", undefined, answer(200))).kind, "rejected");
 });

@@ -2,7 +2,7 @@
 // Cursor API key. A person enters the key in the provider's Settings; it is kept in Pi's vault. Data only: every facet
 // imports this file.
 
-import { admin, type IdOf, nul, obj, oneOf, type Static, str } from "@earendil-works/pi-roam/v1";
+import { admin, bool, type IdOf, nul, obj, oneOf, type Static, str } from "@earendil-works/pi-roam/v1";
 import { ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
 import { cursorPlugin } from "./plugin.ts";
@@ -35,7 +35,8 @@ export const CursorKindV1 = cursorPlugin.thing("provider", {
 	ticks: {},
 });
 
-export const CursorKind = CursorKindV1.evolve(
+/** The kind as 0.2.0 had it. */
+export const CursorKindV2 = CursorKindV1.evolve(
 	(e) =>
 		e
 			.addState("keyFrom", KeyFrom)
@@ -43,6 +44,16 @@ export const CursorKind = CursorKindV1.evolve(
 			.addMethod("removeKey", obj({}), nul())
 			.addTick("key", { label: messages.message("tickKey"), gives: ["removeKey"] }),
 	{ for: { key: "people" }, atLeast: { key: admin } },
+);
+
+export const CursorKind = CursorKindV2.evolve(
+	(e) =>
+		e
+			/** Whether every model of the account is offered (the default), or Grok and Composer only. */
+			.addState("allModels", bool())
+			.addMethod("setAllModels", obj({ on: bool() }), nul())
+			.addTick("choose", { label: messages.message("tickModels"), gives: ["setAllModels"] }),
+	{ for: { choose: "people" }, atLeast: { choose: admin } },
 );
 
 /** A Cursor provider's id. */

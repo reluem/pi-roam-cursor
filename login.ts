@@ -6,7 +6,7 @@ import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import type { CredentialFlow } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { CursorKind } from "./contract.ts";
-import { checkKey, machineKey } from "./key.ts";
+import { listModels, machineKey } from "./key.ts";
 import { messages } from "./messages.ts";
 
 /** The provider's sign-in flow: one method, a typed key. */
@@ -23,8 +23,8 @@ export const cursorFlow: CredentialFlow = {
 /** The key of a finished sign-in once Cursor took it; refused in the person's words otherwise. */
 export async function acceptedKey(credential: unknown, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 	const key = (credential as { readonly key?: unknown } | null)?.key;
-	const answer = typeof key === "string" ? await checkKey(key, ctx.abortSignal) : "rejected";
-	if (answer === "accepted") return key as string;
+	const answer = typeof key === "string" ? (await listModels(key, ctx.abortSignal)).kind : "rejected";
+	if (answer === "listed") return key as string;
 	throw invalid("args", `cursor: the key was ${answer}`, {
 		message: messages.message(answer === "rejected" ? "keyRejected" : "keyUnchecked"),
 	});

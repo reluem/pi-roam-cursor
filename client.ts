@@ -41,12 +41,10 @@ export function cursorRequest(
 		const text = renderSystemMessageUpdate(m).trim();
 		if (text.length > 0) messages.push({ role: "system", content: text, timestamp: m.timestamp });
 	}
-	const level = options?.reasoning;
-	const effort = level === undefined ? undefined : model.thinkingLevelMap?.[level];
 	return {
 		apiKey: options?.apiKey ?? "",
 		model: model.id,
-		params: cursorParams(model.id, effort ?? undefined),
+		params: cursorParams(model, options?.reasoning),
 		systemPrompt: head === undefined ? "" : getSystemMessageText(head),
 		tools: getCurrentTools(context.messages).map(toToolDeclaration),
 		messages,
