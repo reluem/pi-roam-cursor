@@ -10,10 +10,10 @@ Install the plugin, paste a Cursor API key, pick a model.
 1. **Install.** On the Plugins page of your Pi, choose **Add plugin** and enter:
 
    ```text
-   npm:pi-roam-cursor
+   https://github.com/reluem/pi-roam-cursor
    ```
 
-   Or in a terminal: `pi-roam plugin install npm:pi-roam-cursor`.
+   Or in a terminal: `pi-roam plugin install https://github.com/reluem/pi-roam-cursor`.
 
 2. **Create a key.** In the [Cursor dashboard](https://cursor.com/dashboard), under **API Keys**, create a user key.
 3. **Connect.** In your Pi, open the settings of **Global**, choose **Cursor**, then **Enter API key**, and paste it. Pi
