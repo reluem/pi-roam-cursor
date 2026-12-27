@@ -14,7 +14,7 @@ import {
 	modelProviderCases,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { CursorKind, PROVIDER_NAME } from "../contract.ts";
+import { CursorKind, FAST_HEADER, PROVIDER_NAME } from "../contract.ts";
 import { cursorPlugin } from "../plugin.ts";
 import server from "../server.ts";
 
@@ -76,6 +76,34 @@ it("offers every model of the account, or Grok and Composer only", async (t) => 
 	});
 });
 
+it("turns the extras on for an admin only, each by itself", async (t) => {
+	const { k, thing, reader, maker, agent } = await provider(t);
+	const headers = () =>
+		k.holding(agent, k.pi, thing, async (ref, ctx) => (await ref.authorize!({}, ctx)).auth.headers);
+	for (const other of [reader, agent])
+		await k.holding(other, k.pi, thing, async (ref) => assert.equal(ref.setExtras, undefined));
+	assert.equal(await headers(), undefined);
+	await k.holding(maker, k.pi, thing, async (ref, ctx) => {
+		await ref.refreshModels!({}, ctx);
+		const grok = (size: number) =>
+			until(
+				ref.models,
+				({ rows }) => rows.some((r) => (r.model as string) === "grok-4.7" && r.contextWindow === size),
+				within(`Grok with ${size}`, ctx),
+			);
+		await grok(256_000);
+		await ref.setExtras!({ fast: true }, ctx);
+		assert.deepEqual(await headers(), { [FAST_HEADER]: "1" });
+		await grok(256_000);
+		await ref.setExtras!({ largeContext: true }, ctx);
+		await grok(500_000);
+		assert.deepEqual(await until(ref.extras, (e) => e.largeContext, within("the extras", ctx)), {
+			fast: true,
+			largeContext: true,
+		});
+	});
+});
+
 it("offers no models before there is a key, and says that it needs one", async (t) => {
 	delete process.env.CURSOR_API_KEY;
 	t.after(() => {
@@ -110,6 +138,7 @@ it("keeps every recorded version of the kind as it was", () => {
 			[1, "59b1b5cf328042ac"],
 			[2, "2611a55b7427d632"],
 			[3, "843a5c3a7b4a19a9"],
+			[4, "b6ea93678b03209a"],
 		],
 	);
 });

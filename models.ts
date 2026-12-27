@@ -1,6 +1,6 @@
 // The models of the provider: Cursor's own list of the account's models, turned into Pi's. Cursor names every
-// combination of settings a model takes (its variants). Each thinking level gets one of them, chosen for the lowest
-// price: never the fast tier or Max mode, so the smaller context window where there is a choice.
+// combination of settings a model takes (its variants). Each thinking level gets one of them: the cheapest, so the
+// smaller context window and not the fast tier, unless an admin turned these on (`Extras`).
 
 import type { Api, Model } from "@earendil-works/pi-roam/v1";
 import { API, MODEL_BASE_URL, PROVIDER_TYPE } from "./contract.ts";
@@ -13,6 +13,9 @@ type Level = "off" | ThinkingLevel;
 
 /** The settings of a model by thinking level, and those for a request that names none. */
 export type LevelParams = { readonly [L in Level | "default"]?: readonly Param[] };
+
+/** A model's settings, in `compat`: as usual, and on the fast tier where it has one. */
+export type CursorCompat = { readonly normal: LevelParams; readonly fast?: LevelParams };
 
 /** A model of Cursor's list (`GET /v1/models`): the parts read here. */
 export type CursorModel = {
@@ -63,14 +66,8 @@ function prefer<T>(items: readonly T[], test: (item: T) => boolean): readonly T[
 	return kept.length > 0 ? kept : items;
 }
 
-/** Cursor's model `model` as Pi's, its settings by level in `compat`. */
-export function piModel(model: CursorModel): Model<Api> {
-	let variants = prefer(model.variants, (v) => v.isMaxMode !== true);
-	variants = prefer(variants, ({ params }) => settingOf(params, "fast") !== "true");
-	const sizes = variants.flatMap(({ params }) => tokensOf(settingOf(params, "context")) ?? []);
-	const size = sizes.length > 0 ? Math.min(...sizes) : undefined;
-	if (size !== undefined) variants = variants.filter(({ params }) => tokensOf(settingOf(params, "context")) === size);
-
+/** The settings of `variants` by thinking level, the first of each. */
+function levelParams(variants: CursorModel["variants"]): LevelParams {
 	const levels: { [L in Level | "default"]?: readonly Param[] } = {};
 	for (const { params } of variants) {
 		const thinks = settingOf(params, "thinking");
@@ -82,9 +79,24 @@ export function piModel(model: CursorModel): Model<Api> {
 		// Thinking on and off, with no effort to choose.
 		else if (thinks === "true") levels.high ??= params;
 	}
-	const reasoning = LEVELS.some((level) => levels[level] !== undefined);
 	const standard = variants.find((v) => v.isDefault)?.params ?? variants[0]?.params ?? [];
-	const params: LevelParams = { ...levels, default: levels.off ?? levels.medium ?? standard };
+	return { ...levels, default: levels.off ?? levels.medium ?? standard };
+}
+
+/** Cursor's model `model` as Pi's, with the larger of its context windows when `largeContext`. */
+export function piModel(model: CursorModel, largeContext = false): Model<Api> {
+	const sizeOf = (params: readonly Param[]) => tokensOf(settingOf(params, "context"));
+	const isFast = (params: readonly Param[]) => settingOf(params, "fast") === "true";
+	const sizes = model.variants.flatMap(({ params }) => sizeOf(params) ?? []);
+	const size = sizes.length === 0 ? undefined : largeContext ? Math.max(...sizes) : Math.min(...sizes);
+	const sized = model.variants.filter(({ params }) => sizeOf(params) === size);
+	// Max mode only where the settings leave no choice (some large windows, some fast tiers).
+	const usual = (variants: CursorModel["variants"]) => prefer(variants, (v) => v.isMaxMode !== true);
+	const normal = levelParams(usual(prefer(sized, ({ params }) => !isFast(params))));
+	const fast = usual(sized.filter(({ params }) => isFast(params)));
+	const compat: CursorCompat = { normal, ...(fast.length > 0 ? { fast: levelParams(fast) } : {}) };
+	const levels = normal;
+	const reasoning = LEVELS.some((level) => levels[level] !== undefined);
 	return {
 		id: model.id,
 		name: nameOf(model.displayName),
@@ -105,13 +117,14 @@ export function piModel(model: CursorModel): Model<Api> {
 					),
 				}
 			: {}),
-		compat: { cursor: params },
+		compat: { cursor: compat },
 	} as Model<Api>;
 }
 
-/** The settings of a request to `model` at thinking level `level`. */
-export function cursorParams(model: Model<Api>, level: ThinkingLevel | undefined): Param[] {
-	const params = (model.compat as { readonly cursor?: LevelParams } | undefined)?.cursor;
+/** The settings of a request to `model` at thinking level `level`, on the fast tier if `fast` and the model has one. */
+export function cursorParams(model: Model<Api>, level: ThinkingLevel | undefined, fast = false): Param[] {
+	const compat = (model.compat as { readonly cursor?: CursorCompat } | undefined)?.cursor;
+	const params = (fast ? compat?.fast : undefined) ?? compat?.normal;
 	return [...(params?.[level ?? "off"] ?? params?.default ?? [])];
 }
 
@@ -119,40 +132,44 @@ export function cursorParams(model: Model<Api>, level: ThinkingLevel | undefined
 export const isCore = (id: string) => /^(grok|composer)-/.test(id);
 
 /** The usable models of Cursor's answer (a trust boundary), each id once; none when it is no list of models. */
-export function modelsOf(body: unknown): Model<Api>[] {
+export function modelsOf(body: unknown): CursorModel[] {
 	const items = (body as { readonly items?: unknown } | null)?.items;
 	if (!Array.isArray(items)) return [];
-	const byId = new Map<string, Model<Api>>();
+	const byId = new Map<string, CursorModel>();
 	for (const item of items as Partial<CursorModel>[]) {
 		if (typeof item?.id !== "string" || item.id === "") continue;
-		const variants = (Array.isArray(item.variants) ? item.variants : []).filter(
-			(v) =>
+		const variants = (Array.isArray(item.variants) ? item.variants : []).flatMap(
+			(v: CursorModel["variants"][number]) =>
 				Array.isArray(v?.params) &&
-				v.params.every((p: Partial<Param> | null) => typeof p?.id === "string" && typeof p.value === "string"),
+				v.params.every((p: Partial<Param> | null) => typeof p?.id === "string" && typeof p.value === "string")
+					? {
+							params: v.params.map(({ id, value }) => ({ id, value })),
+							...(v.isDefault === true ? { isDefault: true } : {}),
+							...(v.isMaxMode === true ? { isMaxMode: true } : {}),
+						}
+					: [],
 		);
 		const displayName = typeof item.displayName === "string" && item.displayName ? item.displayName : item.id;
-		byId.set(item.id, piModel({ id: item.id, displayName, variants }));
+		byId.set(item.id, { id: item.id, displayName, variants });
 	}
 	return [...byId.values()];
 }
 
+const tiers = (params: readonly Param[]) =>
+	["false", "true"].map((value) => ({ params: [...params, { id: "fast", value }] }));
 const efforts = (id: string, values: readonly string[], more: readonly Param[] = []) =>
-	values.map((value) => ({ params: [...more, { id, value }, { id: "fast", value: "false" }] }));
+	values.flatMap((value) => tiers([...more, { id, value }]));
 
 /** The models until Cursor's list was read for the first time. */
-export const SHIPPED: readonly Model<Api>[] = (
-	[
-		{
-			id: "grok-4.7",
-			displayName: "Grok 4.7",
-			variants: efforts("reasoning_effort", ["low", "medium", "high", "xhigh"], [{ id: "context", value: "256k" }]),
-		},
-		{ id: "grok-4.6", displayName: "Grok 4.6", variants: efforts("effort", ["low", "medium", "high", "xhigh"]) },
-		{ id: "grok-4.5", displayName: "Grok 4.5", variants: efforts("effort", ["low", "medium", "high"]) },
-		{
-			id: "composer-2.5",
-			displayName: "Composer 2.5",
-			variants: [{ params: [{ id: "fast", value: "false" }] }],
-		},
-	] satisfies CursorModel[]
-).map(piModel);
+export const SHIPPED: readonly CursorModel[] = [
+	{
+		id: "grok-4.7",
+		displayName: "Grok 4.7",
+		variants: ["256k", "500k"].flatMap((value) =>
+			efforts("reasoning_effort", ["low", "medium", "high", "xhigh"], [{ id: "context", value }]),
+		),
+	},
+	{ id: "grok-4.6", displayName: "Grok 4.6", variants: efforts("effort", ["low", "medium", "high", "xhigh"]) },
+	{ id: "grok-4.5", displayName: "Grok 4.5", variants: efforts("effort", ["low", "medium", "high"]) },
+	{ id: "composer-2.5", displayName: "Composer 2.5", variants: tiers([]) },
+];

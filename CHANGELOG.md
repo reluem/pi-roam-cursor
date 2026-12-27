@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0] - 2026-12-27
+
+### Added
+
+- **Fast** and **Large context** in the provider's settings, both off at first because they use up a plan faster.
+
+### Changed
+
+- Cursor is part of Grok now: the page and the README lead to the API keys at grok.com, and say how plans count the usage.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

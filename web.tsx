@@ -24,9 +24,9 @@ import { CursorKind, PROVIDER_NAME } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 const STATUS_READ = ["keyFrom"] as const;
-const SETTINGS_READ = ["info", "models", "keyFrom", "allModels", "modelsRefreshedAt"] as const;
+const SETTINGS_READ = ["info", "models", "keyFrom", "allModels", "extras", "modelsRefreshedAt"] as const;
 
-const DASHBOARD = "https://cursor.com/dashboard";
+const DASHBOARD = "https://grok.com/dashboard/api-keys";
 const KEY_TEXT = { stored: "keyStored", environment: "keyEnvironment", pi: "keyPi" } as const;
 
 export default defineFacet((_host, self) => {
@@ -48,14 +48,16 @@ function CursorStatus({ held }: ThingSettingsProps<typeof CursorKind, typeof STA
 
 function CursorSettings({ held, readOnly }: ThingSettingsProps<typeof CursorKind, typeof SETTINGS_READ>) {
 	const { t } = useMessages(messages);
-	const { info, models, keyFrom, allModels, modelsRefreshedAt } = held.data;
+	const { info, models, keyFrom, allModels, extras, modelsRefreshedAt } = held.data;
 	const choose = readOnly ? undefined : held.can.choose?.setAllModels;
+	const spend = readOnly ? undefined : held.can.spend?.setExtras;
 	const refresh = readOnly ? undefined : held.can.manage?.refreshModels;
 	const signIn = readOnly ? undefined : held.can.manage?.signInAgain;
 	const remove = readOnly ? undefined : held.can.key?.removeKey;
 	const saving = useAction(held);
 	const removing = useAction(held);
 	const choosing = useAction(held);
+	const spending = useAction(held);
 	const refreshing = useAction(held);
 	// A key that was not taken spends its attempt: the form starts over, with the reason under it.
 	const [round, setRound] = useState(0);
@@ -106,6 +108,18 @@ function CursorSettings({ held, readOnly }: ThingSettingsProps<typeof CursorKind
 					label={t("allModels")}
 					onChange={choose === undefined ? undefined : (on) => void choosing.run((ctx) => choose({ on }, ctx))}
 				/>
+				{(["fast", "largeContext"] as const).map((extra) => (
+					<SwitchRow
+						checked={extras[extra]}
+						description={t(`${extra}Hint`)}
+						disabled={spending.pending}
+						key={extra}
+						label={t(extra)}
+						onChange={
+							spend === undefined ? undefined : (on) => void spending.run((ctx) => spend({ [extra]: on }, ctx))
+						}
+					/>
+				))}
 				<ModelsRefreshedRow
 					refresh={
 						refresh === undefined
@@ -116,7 +130,7 @@ function CursorSettings({ held, readOnly }: ThingSettingsProps<typeof CursorKind
 				/>
 				<ValueRow label={t("key")} value={t(KEY_TEXT[keyFrom])} />
 			</RowList>
-			<ErrorLine text={choosing.error ?? refreshing.error} />
+			<ErrorLine text={choosing.error ?? spending.error ?? refreshing.error} />
 			{signIn === undefined ? null : form(t(keyFrom === "stored" ? "replaceKey" : "ownKey"), "row")}
 			<ErrorLine text={saving.error} />
 			{keyFrom !== "stored" || remove === undefined ? null : (

@@ -1,9 +1,11 @@
 # Cursor
 
 Use the models of your Cursor account in [Pi Roam](https://pi.dev): **Grok**, **Composer**, Claude, GPT, Gemini and more.
-Install the plugin, paste a Cursor API key, pick a model.
+Install the plugin, paste an API key, pick a model.
 
-<img src="https://raw.githubusercontent.com/reluem/pi-roam-cursor/main/docs/connect.jpg" alt="The settings of the Cursor provider: create an API key in the Cursor dashboard, then paste it." width="420">
+Cursor is part of Grok now, and its docs call it Grok Build. Your Cursor account and API keys keep working here.
+
+<img src="https://raw.githubusercontent.com/reluem/pi-roam-cursor/main/docs/connect.jpg" alt="The settings of the Cursor provider: create an API key, then paste it." width="420">
 
 ## Get started
 
@@ -15,7 +17,7 @@ Install the plugin, paste a Cursor API key, pick a model.
 
    Or in a terminal: `pi-roam plugin install https://github.com/reluem/pi-roam-cursor`.
 
-2. **Create a key.** In the [Cursor dashboard](https://cursor.com/dashboard), under **API Keys**, create a user key.
+2. **Create a key** at [grok.com/dashboard/api-keys](https://grok.com/dashboard/api-keys): a user key.
 3. **Connect.** In your Pi, open the settings of **Global**, choose **Cursor**, then **Enter API key**, and paste it. Pi
    checks the key with Cursor and keeps it encrypted in its vault.
 4. **Choose a model** in a session, or for all new ones under **Session defaults**.
@@ -29,14 +31,31 @@ levels. The list is read again every 4 hours; **Refresh models** in the provider
 
 Too many? Turn off **All models** in the settings of the provider: only Grok and Composer stay.
 
+Two more switches are off at first, because they use up your plan faster:
+
+- **Fast:** the same model on faster servers, where Cursor offers it. Grok 4.7 then costs 2 times as much, Composer 2.5
+  up to 6 times.
+- **Large context:** the larger window of a model with two sizes, 1M tokens for most and 500k instead of 256k for Grok
+  4.7, at twice the price.
+
 They work with Pi's own tools, subagents, images and compaction. Cursor's own shell, file, web and subagent tools are
 off: what an agent may do stays decided in your Pi.
 
 ## Questions
 
-**What does it cost?** Cursor bills the usage to your account; see it in the Cursor dashboard. Pi shows a cost of 0,
-because the plugin does not know your prices. Models differ a lot in price. The fast tier and Max mode are never used,
-so a model with two context sizes runs with the smaller one (mostly 272k or 300k tokens).
+**What does it cost?** The usage counts toward your plan, as in the Cursor app; see it at
+[grok.com/dashboard](https://grok.com/dashboard). By Cursor's
+[pricing page](https://cursor.com/docs/models-and-pricing) as of December 2026:
+
+| Plan | Grok and Composer | Claude, GPT, Gemini and others |
+| --- | --- | --- |
+| Pro, Pro+, Ultra (older Cursor plans) | included, monthly | included, a monthly pool of their own |
+| Plus (The X Subscription) | included, weekly | not available |
+| Premium and up (The X Subscription) | included, weekly | list price, from prepaid credit |
+
+Pi shows a cost of 0, because the plugin does not know your plan.
+
+**Does a key from console.x.ai work?** No. That one is for the Grok API, which is billed apart from your plan.
 
 **Who can use my key?** Everyone whose sessions in your Pi may use the provider, on your Cursor account. Only an admin
 of the provider can replace or remove the key, and nobody can read it back from the page.
@@ -44,12 +63,14 @@ of the provider can replace or remove the key, and nobody can read it back from 
 **What does Cursor get?** Your messages, Pi's instructions, the tool definitions and the tool results. While a
 conversation runs, the Cursor SDK keeps its state in a private folder on your machine; the plugin deletes it afterwards.
 
-**"Cursor does not accept this API key"?** Use a user key from **API Keys**, copied whole. The login of the Cursor app and
-team admin keys do not work.
+**"Cursor does not accept this API key"?** Use a user key from
+[grok.com/dashboard/api-keys](https://grok.com/dashboard/api-keys), copied whole. Keys from console.x.ai, team admin keys
+and the login of the Cursor app do not work.
 
 **No Cursor models in the picker?** There is no key yet: the models show up once you are connected.
 
-**A listed model fails?** Cursor also lists some older models that their maker no longer serves well. Choose a newer one.
+**A listed model fails?** Your plan may not include it or its settings (thinking level, Fast), or it is an old model that
+its maker no longer serves well. Choose another one.
 
 **Which model does a new session use?** The one under **Session defaults**. While none is set, Pi takes the first by name
 of the nearest provider: Cursor's **Auto**, which picks a model for you.

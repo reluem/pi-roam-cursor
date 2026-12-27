@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "reluem.cursor",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"title": "Cursor",
 	"description": "The models of your Cursor account in Pi Roam: Grok, Composer, Claude, GPT, Gemini and more. Paste a Cursor API key and pick one.",
 	"requires": ["pi.providers", "pi.auth", "pi.secrets"]

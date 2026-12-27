@@ -2,7 +2,7 @@
 // Cursor API key. A person enters the key in the provider's Settings; it is kept in Pi's vault. Data only: every facet
 // imports this file.
 
-import { admin, bool, type IdOf, nul, obj, oneOf, type Static, str } from "@earendil-works/pi-roam/v1";
+import { admin, bool, type IdOf, nul, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
 import { cursorPlugin } from "./plugin.ts";
@@ -46,7 +46,8 @@ export const CursorKindV2 = CursorKindV1.evolve(
 	{ for: { key: "people" }, atLeast: { key: admin } },
 );
 
-export const CursorKind = CursorKindV2.evolve(
+/** The kind as 0.3.0 had it. */
+export const CursorKindV3 = CursorKindV2.evolve(
 	(e) =>
 		e
 			/** Whether every model of the account is offered (the default), or Grok and Composer only. */
@@ -55,6 +56,23 @@ export const CursorKind = CursorKindV2.evolve(
 			.addTick("choose", { label: messages.message("tickModels"), gives: ["setAllModels"] }),
 	{ for: { choose: "people" }, atLeast: { choose: admin } },
 );
+
+/** What costs more and is off until an admin turns it on: the fast tier, and the larger context window. */
+export const Extras = obj({ fast: bool(), largeContext: bool() });
+export type Extras = Static<typeof Extras>;
+
+export const CursorKind = CursorKindV3.evolve(
+	(e) =>
+		e
+			.addState("extras", Extras)
+			/** Changes the extras given; the others stay. */
+			.addMethod("setExtras", obj({ fast: opt(bool()), largeContext: opt(bool()) }), nul())
+			.addTick("spend", { label: messages.message("tickExtras"), gives: ["setExtras"] }),
+	{ for: { spend: "people" }, atLeast: { spend: admin } },
+);
+
+/** The header by which the server tells the session's worker that requests use the fast tier. It goes no further. */
+export const FAST_HEADER = "x-pi-cursor-fast";
 
 /** A Cursor provider's id. */
 export type CursorId = IdOf<typeof CursorKind>;

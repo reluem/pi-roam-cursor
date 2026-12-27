@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { AssistantMessage, TranscriptContext } from "@earendil-works/pi-roam/v1/worker";
 import { Bridge } from "../client.ts";
 import { machineKey } from "../key.ts";
-import { SHIPPED } from "../models.ts";
+import { piModel, SHIPPED } from "../models.ts";
 
 const TEMPERATURES: Record<string, number> = { Paris: 13.7, Rome: 18.4, Oslo: -6.2 };
 const skip = process.env.CURSOR_LIVE !== "1";
@@ -33,7 +33,7 @@ it("answers, calls tools, goes on, rebuilds, sees images and aborts", { skip, ti
 		bridge.close();
 		rmSync(dir, { recursive: true, force: true });
 	});
-	const model = SHIPPED[0]!;
+	const model = piModel(SHIPPED[0]!);
 	const messages: unknown[] = [
 		{
 			role: "system",

@@ -20,6 +20,7 @@ import {
 	toToolDeclaration,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { AnswerEvent, CursorRequest, FromBridge, ToBridge, TurnMessage } from "./bridge/protocol.ts";
+import { FAST_HEADER } from "./contract.ts";
 import { cursorParams } from "./models.ts";
 
 /** The plain request for Pi Roam's request. */
@@ -44,7 +45,7 @@ export function cursorRequest(
 	return {
 		apiKey: options?.apiKey ?? "",
 		model: model.id,
-		params: cursorParams(model, options?.reasoning),
+		params: cursorParams(model, options?.reasoning, options?.headers?.[FAST_HEADER] === "1"),
 		systemPrompt: head === undefined ? "" : getSystemMessageText(head),
 		tools: getCurrentTools(context.messages).map(toToolDeclaration),
 		messages,

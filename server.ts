@@ -41,11 +41,11 @@ import {
 	setPromptCache,
 } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { CursorId, CursorKind, KeyFrom, PROVIDER_NAME, PROVIDER_TYPE } from "./contract.ts";
+import { CursorId, CursorKind, Extras, FAST_HEADER, KeyFrom, PROVIDER_NAME, PROVIDER_TYPE } from "./contract.ts";
 import { listModels, machineKey } from "./key.ts";
 import { acceptedKey, cursorFlow, requestKey } from "./login.ts";
 import { messages } from "./messages.ts";
-import { isCore, modelsOf, SHIPPED } from "./models.ts";
+import { type CursorModel, isCore, modelsOf, piModel, SHIPPED } from "./models.ts";
 import { cursorPlugin } from "./plugin.ts";
 
 /** The prompt cache settings, which the interface requires. Cursor keeps its own cache. */
@@ -69,16 +69,26 @@ const AllModelsValue = cursorPlugin.thingValue(CursorKind, "all-models", {
 	empty: { on: true },
 });
 
-/** The account's models as Cursor listed them last (pi-ai's definitions, as JSON text; empty: never), kept so that a restart has them. */
-const CatalogValue = cursorPlugin.thingValue(CursorKind, "catalog", {
+/** What costs more: off until an admin turns it on. */
+const ExtrasValue = cursorPlugin.thingValue(CursorKind, "extras", {
 	version: 1,
-	schema: obj({ models: str(), at: num() }),
-	empty: { models: "", at: 0 },
+	schema: Extras,
+	empty: { fast: false, largeContext: false },
 });
 
-/** The models of the kept text `listed` (this file wrote it), or the plugin's own before the first list. */
-function kept(listed: string): readonly Model<Api>[] {
-	return listed === "" ? SHIPPED : (JSON.parse(listed) as Model<Api>[]);
+/** The account's models as Cursor listed them last (`CursorModel`s as JSON text; empty: never), kept over a restart. */
+const CatalogValue = cursorPlugin.thingValue(CursorKind, "catalog", {
+	version: 2,
+	schema: obj({ models: str(), at: num() }),
+	empty: { models: "", at: 0 },
+	// Version 1 (0.3.0) kept Pi's definitions, without the dearer settings: the list is read again at once.
+	migrate: () => ({ models: "", at: 0 }),
+});
+
+/** Pi's models of the kept text `listed` (this file wrote it), or of the plugin's own list before the first one. */
+function kept(listed: string, { largeContext }: Extras): readonly Model<Api>[] {
+	const models = listed === "" ? SHIPPED : (JSON.parse(listed) as CursorModel[]);
+	return models.map((model) => piModel(model, largeContext));
 }
 
 /** How often this machine's key is looked up for the status. */
@@ -109,6 +119,7 @@ export default defineFacet((host, self) => {
 		const login = LoginValue.at(object, thing);
 		const catalog = CatalogValue.at(object, thing);
 		const all = AllModelsValue.at(object, thing);
+		const extras = ExtrasValue.at(object, thing);
 		const schedule = new CheckSchedule();
 		const machine = object.writable<KeyFrom>(machineKey()?.from ?? "none");
 		const look = () => {
@@ -127,7 +138,7 @@ export default defineFacet((host, self) => {
 		);
 		const refresh = async (ctx: Ctx<PiRoamPrincipal>) => {
 			const list = await listModels(await requestKey(thing, login.value.value.token, ctx), ctx.abortSignal);
-			const found = list.kind === "listed" ? modelsOf(list.body).map(modelDefinition) : [];
+			const found = list.kind === "listed" ? modelsOf(list.body) : [];
 			if (found.length === 0)
 				throw new PluginError("reluem.cursor.not-refreshed", `cursor: the model list was ${list.kind}`, {
 					message: messages.message(list.kind === "rejected" ? "keyRejected" : "keyUnchecked"),
@@ -152,10 +163,10 @@ export default defineFacet((host, self) => {
 			// Without a key no model works: none is offered, so none becomes a session's default.
 			rows: modelRows(
 				object,
-				object.derive([keyFrom, catalog.value, all.value], ([from, { models }, { on }]) =>
+				object.derive([keyFrom, catalog.value, all.value, extras.value], ([from, { models }, { on }, extra]) =>
 					from === "none"
 						? []
-						: kept(models)
+						: kept(models, extra)
 								.filter(({ id }) => on || isCore(id))
 								.map(modelInfo),
 				),
@@ -165,7 +176,7 @@ export default defineFacet((host, self) => {
 				([{ at }]): ModelsRefreshedAt => (at === 0 ? { kind: "never" } : { kind: "refreshed", at: epochOf(at) }),
 			),
 			definition: async ({ model }) => {
-				const found = kept(catalog.value.value.models).find(({ id }) => id === model);
+				const found = kept(catalog.value.value.models, extras.value.value).find(({ id }) => id === model);
 				return found === undefined ? null : modelDefinition(found);
 			},
 			refresh: async (_args, ctx) => {
@@ -175,11 +186,12 @@ export default defineFacet((host, self) => {
 		};
 	});
 	thingServer(host, CursorKind, {
-		values: [PromptCacheValue, LoginValue, AllModelsValue, CatalogValue],
+		values: [PromptCacheValue, LoginValue, AllModelsValue, ExtrasValue, CatalogValue],
 		implement: ({ thing, caller, self: object }) => {
 			const promptCache = PromptCacheValue.at(object, thing);
 			const login = LoginValue.at(object, thing);
 			const all = AllModelsValue.at(object, thing);
+			const extras = ExtrasValue.at(object, thing);
 			const shared = object.get(Shared, { thing });
 			return {
 				keyFrom: object.derive([shared.keyFrom], ([from]) => from),
@@ -195,7 +207,10 @@ export default defineFacet((host, self) => {
 				),
 				models: object.list("models", shared.rows).value,
 				authorize: async (_request, ctx) => ({
-					auth: { apiKey: await requestKey(thing, login.value.value.token, ctx) },
+					auth: {
+						apiKey: await requestKey(thing, login.value.value.token, ctx),
+						...(extras.value.value.fast ? { headers: { [FAST_HEADER]: "1" } } : {}),
+					},
 					source: "Cursor API key",
 				}),
 				signInAgain: async ({ attempt }, ctx) => {
@@ -220,6 +235,11 @@ export default defineFacet((host, self) => {
 				allModels: object.derive([all.value], ([{ on }]) => on),
 				setAllModels: async ({ on }, ctx) => {
 					await all.update(() => ({ on }), ctx);
+					return null;
+				},
+				extras: extras.value,
+				setExtras: async (change, ctx) => {
+					await extras.update((now) => ({ ...now, ...change }), ctx);
 					return null;
 				},
 				modelsRefreshedAt: object.derive([shared.refreshedAt], ([at]) => at),
