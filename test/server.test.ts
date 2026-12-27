@@ -1,0 +1,49 @@
+// The provider kind on the server: the model provider contract, and its models.
+
+import assert from "node:assert/strict";
+import { it, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
+import {
+	ids,
+	kindServer,
+	type ModelProviderUnderTest,
+	modelProviderCases,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { CursorKind, PROVIDER_NAME } from "../contract.ts";
+import { cursorPlugin } from "../plugin.ts";
+import server from "../server.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+async function provider(t: TestContext) {
+	const k = await kindServer({ name: cursorPlugin.name, root: ROOT, server }, CursorKind, context);
+	t.after(() => k.close());
+	const thing = await k.thingIn(k.pi, PROVIDER_NAME);
+	const maker = await k.person("Maker");
+	await k.role(k.pi, thing, { kind: "person", person: maker.person }, "admin");
+	const reader = await k.person("Reader");
+	const outsider = await k.person("Outsider");
+	await k.role(k.pi, k.pi, { kind: "person", person: outsider.person }, "none");
+	const session = ids.session("s1");
+	await k.role(k.pi, k.pi, { kind: "agent", session }, "editor");
+	const agent: Extract<PiRoamPrincipal, { kind: "worker" }> = { kind: "worker", session };
+	return { k, thing, maker, reader, outsider, agent };
+}
+
+modelProviderCases("reluem.cursor.provider", async (t): Promise<ModelProviderUnderTest> => {
+	const { k, thing, maker, reader, outsider, agent } = await provider(t);
+	return { host: k.host, Kind: CursorKind, workspace: k.pi, provider: thing, maker, reader, outsider, agent };
+});
+
+it("lists its models with their thinking levels", async (t) => {
+	const { k, thing, reader } = await provider(t);
+	const { rows } = await k.holding(reader, k.pi, thing, (ref, ctx) =>
+		until(ref.models, (list) => list.rows.length > 0, within("the models", ctx)),
+	);
+	const levels = Object.fromEntries(rows.map((r) => [r.model as string, r.thinkingLevels]));
+	assert.deepEqual(levels["grok-4.7"], ["low", "medium", "high", "xhigh"]);
+	assert.deepEqual(levels["grok-4.5"], ["low", "medium", "high"]);
+	assert.ok("composer-2.5" in levels && "grok-4.6" in levels);
+});

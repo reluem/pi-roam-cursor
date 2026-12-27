@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "reluem.cursor",
+	"version": "0.1.0",
+	"title": "Cursor",
+	"description": "Grok and Composer models on your Cursor account, through the Cursor SDK and your Cursor API key."
+}
