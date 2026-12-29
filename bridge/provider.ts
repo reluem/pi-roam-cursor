@@ -4,12 +4,9 @@
 // custom tools, and a custom tool waits: the answer ends with the tool calls, and Pi Roam's next request brings the
 // results that release them. A request that fits no waiting or idle agent gets a new one (`firstMessage`).
 
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import {
 	Agent,
 	type InteractionUpdate,
-	JsonlLocalAgentStore,
 	type Run,
 	type RunResult,
 	type SDKAgent,
@@ -18,6 +15,7 @@ import {
 } from "@cursor/sdk";
 import type { AssistantMessage, JsonObject, ToolResultMessage } from "@earendil-works/pi-roam/v1/worker";
 import type { AnswerEvent, Block, CursorRequest, TurnMessage } from "./protocol.ts";
+import { memoryStore } from "./store.ts";
 import { chainOf, extend, firstMessage, nextMessage } from "./transcript.ts";
 import { AsyncQueue, sha, stableStringify } from "./util.ts";
 
@@ -40,7 +38,6 @@ type SessionEvent =
 interface Session {
 	readonly agent: SDKAgent;
 	readonly apiKey: string;
-	readonly dir: string;
 	readonly events: AsyncQueue<SessionEvent>;
 	run: Run | undefined;
 	chain: string;
@@ -64,8 +61,6 @@ interface Session {
 const callId = (id: string) => id.split("\n")[0]!;
 
 export interface ProviderOptions {
-	/** A private folder for the agents' state. */
-	readonly dir: string;
 	/** The tests give a scripted agent. */
 	readonly create?: typeof Agent.create;
 }
@@ -73,10 +68,9 @@ export interface ProviderOptions {
 export class CursorProvider {
 	readonly #options: ProviderOptions;
 	readonly #sessions = new Set<Session>();
-	#made = 0;
 	readonly #timer: NodeJS.Timeout;
 
-	constructor(options: ProviderOptions) {
+	constructor(options: ProviderOptions = {}) {
 		this.#options = options;
 		this.#timer = setInterval(() => this.#sweep(), 60_000).unref();
 	}
@@ -147,19 +141,17 @@ export class CursorProvider {
 	async #create(request: CursorRequest, setup: string): Promise<Session> {
 		const { apiKey } = request;
 		if (apiKey === "") throw new Error("Cursor: no API key. Enter one in the settings of the Cursor provider.");
-		const dir = join(this.#options.dir, `${process.pid}-${++this.#made}`);
 		const agent = await (this.#options.create ?? Agent.create)({
 			apiKey,
 			name: "Pi Roam",
 			model: { id: request.model, params: request.params },
 			// "mcp" is the group that holds the custom tools: no shell, files, web or subagents of Cursor's own.
 			tools: request.tools.length > 0 ? ["mcp"] : [],
-			local: { cwd: request.folder, settingSources: [], store: new JsonlLocalAgentStore(dir) },
+			local: { cwd: request.folder, settingSources: [], store: memoryStore() },
 		});
 		const session: Session = {
 			agent,
 			apiKey,
-			dir,
 			events: new AsyncQueue(),
 			run: undefined,
 			chain: "",
@@ -314,7 +306,6 @@ export class CursorProvider {
 		} catch {
 			// It is closed already.
 		}
-		await rm(s.dir, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
 	}
 
 	#evict(): void {

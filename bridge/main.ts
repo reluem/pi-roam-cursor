@@ -1,7 +1,7 @@
 // The bridge process: it runs the Cursor SDK for one session's worker. Pi Roam bundles a plugin's facets, and the SDK
 // needs its files on disk, so the worker forks this plain Node process and talks to it on Node's IPC channel.
 //
-// Argument: a private folder for the agents' state.
+// Argument: the folder in which versions before 0.4.1 kept the agents' state. It is removed.
 
 import { rmSync } from "node:fs";
 import type { FromBridge, ToBridge } from "./protocol.ts";
@@ -12,10 +12,10 @@ if (dir === undefined || process.send === undefined) {
 	process.stderr.write("cursor bridge: start it from the plugin's worker\n");
 	process.exit(2);
 }
-// What a bridge that crashed left behind: one worker has one bridge.
+// One worker has one bridge: nobody else uses it.
 rmSync(dir, { recursive: true, force: true });
 
-const provider = new CursorProvider({ dir });
+const provider = new CursorProvider();
 const requests = new Map<number, AbortController>();
 let ending = false;
 

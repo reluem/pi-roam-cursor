@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1] - 2026-12-29
+
+### Fixed
+
+- Long answers seemed to hang and wrote huge amounts to the disk (hundreds of gigabytes in hours), also after they had
+  ended, and slowed down the other Cursor agents of the session. The Cursor SDK's state now stays in memory.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

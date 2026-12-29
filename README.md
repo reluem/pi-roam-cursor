@@ -60,8 +60,8 @@ Pi shows a cost of 0, because the plugin does not know your plan.
 **Who can use my key?** Everyone whose sessions in your Pi may use the provider, on your Cursor account. Only an admin
 of the provider can replace or remove the key, and nobody can read it back from the page.
 
-**What does Cursor get?** Your messages, Pi's instructions, the tool definitions and the tool results. While a
-conversation runs, the Cursor SDK keeps its state in a private folder on your machine; the plugin deletes it afterwards.
+**What does Cursor get?** Your messages, Pi's instructions, the tool definitions and the tool results. The plugin keeps the state of a running
+Cursor agent in memory only.
 
 **"Cursor does not accept this API key"?** Use a user key from
 [grok.com/dashboard/api-keys](https://grok.com/dashboard/api-keys), copied whole. Keys from console.x.ai, team admin keys

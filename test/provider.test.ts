@@ -64,7 +64,7 @@ function setup(t: TestContext, script: (turn: Turn, agent: number) => void | Pro
 			},
 		};
 	};
-	const provider = new CursorProvider({ dir, create: create as never });
+	const provider = new CursorProvider({ create: create as never });
 	t.after(async () => {
 		await provider.shutdown();
 		rmSync(dir, { recursive: true, force: true });
